@@ -4,6 +4,10 @@
  * 2) 함수 목록에서 setup 을 골라 실행 > 실행 로그에 나온 편집 키를 따로 적어 두기
  * 3) 배포 > 새 배포 > 웹 앱 (실행: 나, 액세스: 모든 사용자) > 주소를 config.js 에 넣기
  */
+// 편집 키를 직접 정하려면 아래 따옴표 안에 8자 이상으로 적고, setMyKey 를 실행하세요.
+// 이 줄은 Apps Script 에서만 고치고, GitHub 에 올리는 파일에는 절대 적지 마세요.
+var MY_KEY = '';
+
 var COLS = ['stickers', 'trades', 'config', 'cards', 'stickers2', 'trades2', 'config2', 'cards2'];
 var CHUNK = 45000; // 셀 하나에 들어가는 글자 수 한도(50,000)보다 작게 나눈다
 
@@ -14,6 +18,14 @@ function setup() {
   if (!p.getProperty('VIEW')) p.setProperty('VIEW', newKey_());
   COLS.forEach(sheet_);
   Logger.log('편집 키 (부모님 기기에만 넣기): ' + p.getProperty('EDIT'));
+}
+
+/** 위의 MY_KEY 로 편집 키를 바꾼다. 실행한 뒤에는 MY_KEY 를 다시 비워 두어도 된다. */
+function setMyKey() {
+  var k = String(MY_KEY).trim();
+  if (k.length < 8) throw new Error('편집 키는 8자 이상으로 정해 주세요.');
+  PropertiesService.getScriptProperties().setProperty('EDIT', k);
+  Logger.log('편집 키를 바꿨어요. 다른 기기에서는 새 키를 한 번 넣어야 해요.');
 }
 
 /** 키가 새어 나갔을 때 실행. 새 키가 만들어지고, 인쇄해 둔 QR도 새로 뽑아야 한다. */
@@ -43,8 +55,11 @@ function doPost(e) {
     var p = PropertiesService.getScriptProperties();
     var key = String(b.key || '');
     if (!key && b.name) return out_(byName_(b));
+    // 키를 20번 넘게 틀리면 10분 동안 어떤 키도 받지 않는다 (맞히기 막기)
+    var cache = CacheService.getScriptCache(), badk = Number(cache.get('badk') || 0);
+    if (badk >= 20) return out_({ ok: false, error: 'slow' });
     var edit = !!key && key === p.getProperty('EDIT');
-    if (!edit && !(key && key === p.getProperty('VIEW'))) return out_({ ok: false, error: 'key' });
+    if (!edit && !(key && key === p.getProperty('VIEW'))) { cache.put('badk', String(badk + 1), 600); return out_({ ok: false, error: 'key' }); }
     if (b.a === 'list') return out_(list_(b, edit, p.getProperty('VIEW')));
     if (!edit) return out_({ ok: false, error: 'invalid_argument' });
     if (b.a === 'set' || b.a === 'del') return out_(write_(b));
